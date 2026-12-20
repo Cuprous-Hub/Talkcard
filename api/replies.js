@@ -5,7 +5,7 @@
 // The Groq API key lives ONLY in the GROQ_API_KEY environment variable on the server.
 // If anything fails the client falls back to its built-in keyword replies, so the demo never breaks.
 
-const MODEL = process.env.GROQ_MODEL || 'llama-3.1-8b-instant';
+const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
 
 // Best-effort per-IP rate limit (resets when the function instance recycles).
@@ -67,27 +67,38 @@ module.exports = async (req, res) => {
   lines.push(`They said: """${heard}"""`);
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 6000);
+  const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const payload = {
+      model: MODEL,
+      temperature: 0.5,
+      max_completion_tokens: 700, // gpt-oss is a reasoning model: leave room for thinking + the answer
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: lines.join('\n\n') }
+      ]
+    };
+    if (/gpt-oss/.test(MODEL)) { payload.reasoning_effort = 'low'; payload.include_reasoning = false; }
+    const call = (body) => fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.5,
-        max_tokens: 150,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: lines.join('\n\n') }
-        ]
-      })
+      body: JSON.stringify(body)
     });
+    let r = await call(payload);
+    if (r.status === 400) { // a parameter was rejected: retry once with the plain request
+      const plain = { ...payload }; delete plain.reasoning_effort; delete plain.include_reasoning; delete plain.response_format;
+      r = await call(plain);
+    }
     if (!r.ok) return res.status(502).json({ error: 'AI service error', status: r.status });
     const data = await r.json();
     let parsed = {};
-    try { parsed = JSON.parse(data.choices[0].message.content); } catch (e) { /* handled below */ }
+    try {
+      const raw = String(data.choices[0].message.content || '');
+      const m = raw.match(/\{[\s\S]*\}/); // tolerate stray text around the JSON
+      parsed = JSON.parse(m ? m[0] : raw);
+    } catch (e) { /* handled below */ }
     const replies = (Array.isArray(parsed.replies) ? parsed.replies : [])
       .map((x) => clean(x, 80))
       .filter((x) => x && x.split(' ').length <= 12)

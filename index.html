@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b10">
+<meta name="description" content="TalkCard: a pocket interpreter and a personal pager for deaf and hard-of-hearing people.">
+<title>TalkCard</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #0b0b10;
+    --panel: #17171f;
+    --panel-2: #22222d;
+    --text: #ffffff;
+    --muted: #b8b8c8;
+    --talk: #ffd60a;
+    --wait: #4cc9f0;
+    --danger: #ff6b6b;
+    --scale: 1;
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  body { overflow: hidden; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; }
+  .hidden { display: none !important; }
+
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column;
+    height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+  .screen.active { display: flex; }
+
+  /* ---------- Home ---------- */
+  #home { padding: 24px 20px; gap: 18px; overflow-y: auto; }
+  .home-head { display: flex; align-items: center; justify-content: space-between; }
+  .home-head h1 { margin: 0; font-size: 34px; letter-spacing: -0.5px; }
+  .home-head h1 span { color: var(--talk); }
+  .icon-btn { width: 52px; height: 52px; border-radius: 50%; background: var(--panel-2);
+    font-size: 24px; display: grid; place-items: center; }
+  .tagline { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.4; }
+  .warn { background: #3a2a00; border: 2px solid var(--talk); border-radius: 14px;
+    padding: 14px; font-size: 16px; line-height: 1.4; }
+  .big-mode { flex: 1; min-height: 170px; border-radius: 26px; padding: 22px;
+    display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start;
+    text-align: left; gap: 6px; }
+  .big-mode .emoji { font-size: 46px; margin-bottom: auto; }
+  .big-mode .label { font-size: 40px; font-weight: 800; }
+  .big-mode .sub { font-size: 18px; font-weight: 600; opacity: 0.85; }
+  .big-mode.talk { background: var(--talk); color: #000; }
+  .big-mode.wait { background: var(--wait); color: #000; }
+  .credit { text-align: center; color: var(--muted); font-size: 13px; margin: 0; }
+
+  /* ---------- Top bar ---------- */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; background: var(--panel); flex: 0 0 auto; }
+  .topbar .title { font-weight: 800; font-size: 18px; }
+  .pill { background: var(--panel-2); border-radius: 999px; padding: 10px 16px;
+    min-height: 44px; font-weight: 700; font-size: 16px; }
+
+  /* ---------- Talk ---------- */
+  .them-half { flex: 0 0 26%; background: #ffffff; color: #000; transform: rotate(180deg);
+    display: flex; flex-direction: column; justify-content: center; padding: 14px 18px; gap: 8px;
+    border-bottom: 6px solid var(--talk); overflow: hidden; }
+  .them-label { font-size: 15px; font-weight: 700; color: #444; }
+  .them-display { font-size: calc(32px * var(--scale)); font-weight: 800; line-height: 1.2;
+    overflow-y: auto; word-wrap: break-word; }
+  .them-display.speaking { color: #7a5c00; }
+  .them-listen { font-size: 17px; font-weight: 700; padding: 8px 12px; border-radius: 12px;
+    background: #eee; align-self: flex-start; }
+  .them-listen.on { background: #000; color: var(--talk); }
+
+  .me-half { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .caption-box { flex: 0 0 auto; margin: 10px 12px 0; background: var(--panel);
+    border-radius: var(--radius); padding: 10px 14px; min-height: 76px; max-height: 24vh; overflow-y: auto;
+    border: 3px solid transparent; }
+  .caption-box.listening { border-color: var(--talk); }
+  .caption-who { font-size: 13px; font-weight: 800; color: var(--talk); text-transform: uppercase;
+    letter-spacing: 1px; margin-bottom: 4px; }
+  .caption-text { font-size: calc(28px * var(--scale)); font-weight: 700; line-height: 1.25; }
+  .caption-text.placeholder { color: var(--muted); font-size: 18px; font-weight: 500; }
+  .caption-text.interim { color: #e8e8f0; font-style: italic; }
+
+  .quick-replies { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 0; flex: 0 0 auto; }
+  .quick-replies button { flex: 0 0 auto; background: #2d2a12; border: 2px solid var(--talk);
+    color: var(--talk); border-radius: 999px; padding: 10px 16px; font-weight: 700;
+    font-size: calc(16px * var(--scale)); min-height: 46px; }
+
+  .tabs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 4px; flex: 0 0 auto; }
+  .tab { flex: 0 0 auto; background: var(--panel-2); border-radius: 999px; padding: 10px 16px;
+    font-weight: 700; font-size: 16px; min-height: 44px; }
+  .tab.active { background: var(--text); color: #000; }
+
+  .phrases { flex: 1 1 auto; overflow-y: auto; padding: 8px 12px; display: grid;
+    grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; min-height: 0; }
+  .phrase { position: relative; background: var(--panel); border: 2px solid var(--panel-2);
+    border-radius: 14px; padding: 12px; min-height: 64px; text-align: left; font-weight: 700;
+    font-size: calc(17px * var(--scale)); line-height: 1.25; }
+  .phrase:active { background: var(--talk); color: #000; }
+  .phrase.add { border-style: dashed; color: var(--muted); }
+  .phrase .del { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--panel-2); color: var(--muted); font-size: 16px; line-height: 30px; text-align: center; }
+  .empty-note { grid-column: 1 / -1; color: var(--muted); font-size: 16px; padding: 6px 2px; }
+
+  .type-row { display: flex; gap: 8px; padding: 6px 12px; flex: 0 0 auto; }
+  .type-row input { flex: 1; min-width: 0; background: var(--panel); border: 2px solid var(--panel-2);
+    border-radius: 14px; padding: 12px 14px; font-size: 18px; min-height: 54px; }
+  .type-row input:focus { outline: none; border-color: var(--talk); }
+  .type-row button { border-radius: 14px; padding: 0 16px; font-weight: 800; font-size: 17px; min-height: 54px; }
+  .btn-speak { background: var(--talk); color: #000; }
+  .btn-save { background: var(--panel-2); }
+
+  .listen-btn { margin: 4px 12px 12px; min-height: 64px; border-radius: 18px; font-size: 22px;
+    font-weight: 800; background: var(--text); color: #000; flex: 0 0 auto; }
+  .listen-btn.on { background: var(--danger); color: #fff; }
+
+  /* ---------- Wait ---------- */
+  .wait-body { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .wait-body label { font-size: 18px; font-weight: 700; }
+  .wait-input { background: var(--panel); border: 3px solid var(--panel-2); border-radius: 18px;
+    padding: 16px; font-size: 40px; font-weight: 800; text-align: center; min-height: 84px; width: 100%; }
+  .wait-input:focus { outline: none; border-color: var(--wait); }
+  .primary { background: var(--wait); color: #000; border-radius: 18px; min-height: 64px;
+    font-size: 22px; font-weight: 800; }
+  .secondary { background: var(--panel-2); border-radius: 18px; min-height: 56px; font-size: 20px; font-weight: 800; }
+  .linkish { background: none; color: var(--muted); text-decoration: underline; font-size: 16px; min-height: 44px; }
+  .wait-status { background: var(--panel); border-radius: 20px; padding: 22px; text-align: center;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .wait-status .for { font-size: 20px; font-weight: 700; }
+  .wait-status .for b { color: var(--wait); font-size: 34px; display: block; margin-top: 4px; }
+  .wait-status .hint { margin: 0; color: var(--muted); font-size: 16px; }
+  .pulse { width: 74px; height: 74px; border-radius: 50%; background: var(--wait);
+    animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(76,201,240,.7); } 100% { box-shadow: 0 0 0 28px rgba(76,201,240,0); } }
+  .close-banner { background: #10343f; border: 3px solid var(--wait); border-radius: 16px; padding: 16px;
+    font-size: 20px; font-weight: 800; text-align: center; }
+  .heard-label { font-size: 14px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+  .heard { background: var(--panel); border-radius: 14px; padding: 14px; font-size: 20px; min-height: 56px; color: #e8e8f0; }
+
+  /* ---------- Alert ---------- */
+  .alert { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; animation: flash 1s steps(1) infinite; }
+  @keyframes flash { 0% { background: var(--talk); color: #000; } 50% { background: #000; color: var(--talk); } }
+  @media (prefers-reduced-motion: reduce) { .alert { animation-duration: 2s; } }
+  .alert-inner { display: flex; flex-direction: column; gap: 18px; align-items: stretch; width: 100%; max-width: 480px; }
+  .alert-big { font-size: 46px; font-weight: 900; line-height: 1.05; word-wrap: break-word; }
+  .alert-text { font-size: 30px; font-weight: 800; }
+  .alert button { min-height: 66px; border-radius: 18px; font-size: 22px; font-weight: 800;
+    background: #fff; color: #000; border: 4px solid #000; }
+
+  /* ---------- Modals & toast ---------- */
+  .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.7); display: flex; align-items: flex-end; }
+  .sheet { width: 100%; max-height: 85dvh; overflow-y: auto; background: var(--panel); border-radius: 24px 24px 0 0;
+    padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  .sheet h2 { margin: 0; font-size: 24px; }
+  .field { display: flex; flex-direction: column; gap: 8px; font-size: 17px; font-weight: 700; }
+  .field input[type=range] { width: 100%; accent-color: var(--talk); height: 36px; }
+  .field select, .field input[type=text] { background: var(--panel-2); border: 0; border-radius: 12px;
+    padding: 14px; font-size: 17px; min-height: 52px; }
+  .sheet .row { display: flex; gap: 10px; }
+  .sheet .row button { flex: 1; }
+  .btn-light { background: var(--text); color: #000; border-radius: 14px; min-height: 54px; font-weight: 800; font-size: 18px; }
+  .btn-dark { background: var(--panel-2); border-radius: 14px; min-height: 54px; font-weight: 800; font-size: 18px; }
+  .note { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 0; }
+  .history-item { padding: 10px 12px; border-radius: 12px; background: var(--panel-2); font-size: 17px; line-height: 1.35; }
+  .history-item.me { border-left: 5px solid var(--talk); }
+  .history-item.them { border-left: 5px solid var(--wait); }
+  .history-item small { display: block; color: var(--muted); font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 60;
+    background: #fff; color: #000; border-radius: 14px; padding: 14px 16px; font-size: 17px; font-weight: 700;
+    box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+
+  /* ---------- Tuning ---------- */
+  .them-half { padding: 10px 16px; gap: 6px; }
+  .them-display { flex: 1 1 auto; min-height: 0; }
+  .them-listen { font-size: 15px; padding: 6px 10px; }
+  .quick-replies button.ai { background: var(--talk); color: #000; }
+  .field.check { flex-direction: row; align-items: center; justify-content: space-between; }
+  .field.check input[type=checkbox] { width: 34px; height: 34px; accent-color: var(--talk); }
+
+  /* ---------- High contrast theme ---------- */
+  html.hc { --bg: #000; --panel: #000; --panel-2: #1c1c1c; --muted: #fff; --talk: #ffee00; --wait: #00e5ff; }
+  html.hc .phrase, html.hc .tab, html.hc .pill, html.hc .caption-box, html.hc .type-row input,
+  html.hc .heard, html.hc .wait-status { border: 3px solid #fff; }
+  html.hc .tab.active { background: #fff; color: #000; }
+  html.hc .caption-box.listening { border-color: var(--talk); }
+</style>
+</head>
+<body>
+
+<!-- ================= HOME ================= -->
+<section id="home" class="screen active" aria-label="Home">
+  <div class="home-head">
+    <h1>Talk<span>Card</span></h1>
+    <button class="icon-btn" id="openSettings" aria-label="Settings">⚙️</button>
+  </div>
+  <p class="tagline">Talk with anyone. Know when you're called.</p>
+  <div id="supportWarn" class="warn hidden">
+    Live captions and Wait mode need <b>Chrome on Android</b> (or a recent Safari) and an internet connection.
+    Phrase buttons and speaking aloud still work here.
+  </div>
+  <button class="big-mode talk" data-go="talk">
+    <span class="emoji" aria-hidden="true">💬</span>
+    <span class="label">Talk</span>
+    <span class="sub">Face-to-face conversation</span>
+  </button>
+  <button class="big-mode wait" data-go="wait">
+    <span class="emoji" aria-hidden="true">🔔</span>
+    <span class="label">Wait</span>
+    <span class="sub">Alert me when my number or name is called</span>
+  </button>
+  <p class="credit">Built for Zura Hack · #zurahack</p>
+</section>
+
+<!-- ================= TALK ================= -->
+<section id="talk" class="screen" aria-label="Talk mode">
+  <!-- Top half: faces the hearing person (upside down so the phone can lie flat between you) -->
+  <div class="them-half" aria-label="Screen for the hearing person">
+    <div class="them-label">This person is deaf. Read this, then speak to the phone.</div>
+    <div id="themDisplay" class="them-display">Hello 👋 I am deaf. Please speak to my phone.</div>
+    <div id="themListen" class="them-listen">Please read the message above</div>
+  </div>
+
+  <!-- Bottom half: faces the deaf user -->
+  <div class="me-half">
+    <div class="topbar">
+      <button class="pill" data-go="home">‹ Home</button>
+      <span class="title">Talk</span>
+      <button class="pill" id="openHistory">History</button>
+    </div>
+
+    <div id="captionBox" class="caption-box" aria-live="polite">
+      <div class="caption-who">They said</div>
+      <div id="captionText" class="caption-text placeholder">Tap “Listen”. Their words will appear here.</div>
+    </div>
+
+    <div id="quickReplies" class="quick-replies hidden" aria-label="Quick replies"></div>
+    <div id="tabs" class="tabs" role="tablist"></div>
+    <div id="phrases" class="phrases"></div>
+
+    <form id="typeForm" class="type-row" autocomplete="off">
+      <input id="typeInput" type="text" placeholder="Type to speak…" aria-label="Type a message to speak aloud">
+      <button type="button" class="btn-save" id="saveTyped" aria-label="Save as phrase">☆</button>
+      <button type="submit" class="btn-speak">Speak</button>
+    </form>
+
+    <button id="listenBtn" class="listen-btn">🎤 Listen</button>
+  </div>
+</section>
+
+<!-- ================= WAIT ================= -->
+<section id="wait" class="screen" aria-label="Wait mode">
+  <div class="topbar">
+    <button class="pill" data-go="home">‹ Home</button>
+    <span class="title">Wait</span>
+    <span style="width:72px"></span>
+  </div>
+  <div class="wait-body">
+    <div id="waitSetup" style="display:flex;flex-direction:column;gap:14px">
+      <label for="waitTarget">Your ticket number or name</label>
+      <input id="waitTarget" class="wait-input" type="text" placeholder="45" autocomplete="off">
+      <button id="waitStart" class="primary">Start listening</button>
+    </div>
+
+    <div id="waitStatus" class="wait-status hidden">
+      <div class="pulse" aria-hidden="true"></div>
+      <div class="for">Listening for <b id="waitTargetShow"></b></div>
+      <p class="hint">Keep this screen open and the phone face up. It will flash and vibrate when you're called.</p>
+    </div>
+
+    <div id="closeBanner" class="close-banner hidden" role="status"></div>
+
+    <div class="heard-label">What the phone hears</div>
+    <div id="heard" class="heard" aria-live="polite">—</div>
+
+    <button id="waitStop" class="secondary hidden">Stop listening</button>
+    <button id="testAlert" class="linkish">Test the alert</button>
+  </div>
+</section>
+
+<!-- ================= ALERT ================= -->
+<div id="alert" class="alert hidden" role="alertdialog" aria-live="assertive">
+  <div class="alert-inner">
+    <div id="alertBig" class="alert-big">YOUR NUMBER WAS CALLED</div>
+    <div id="alertText" class="alert-text">Number 45 was called</div>
+    <button id="alertTalk">Go — open Talk mode</button>
+    <button id="alertOk">Got it</button>
+  </div>
+</div>
+
+<!-- ================= SETTINGS ================= -->
+<div id="settings" class="modal hidden" role="dialog" aria-label="Settings">
+  <div class="sheet">
+    <h2>Settings</h2>
+    <label class="field">Text size
+      <input id="setScale" type="range" min="0.8" max="1.6" step="0.1">
+    </label>
+    <label class="field check">High contrast
+      <input id="setHC" type="checkbox">
+    </label>
+    <label class="field check">Smart reply suggestions
+      <input id="setAI" type="checkbox">
+    </label>
+    <label class="field">Speaking speed
+      <input id="setRate" type="range" min="0.6" max="1.4" step="0.05">
+    </label>
+    <label class="field">Voice
+      <select id="setVoice"><option value="">Automatic</option></select>
+    </label>
+    <label class="field">Caption language
+      <select id="setLang">
+        <option value="en-NG">English (Nigeria)</option>
+        <option value="en-GB">English (UK)</option>
+        <option value="en-US">English (US)</option>
+      </select>
+    </label>
+    <div class="row">
+      <button class="btn-dark" id="testVoice">Test voice</button>
+      <button class="btn-light" id="closeSettings">Done</button>
+    </div>
+    <p class="note">Privacy: TalkCard has no accounts and saves nothing online. Your custom phrases stay on this phone.
+      Live captions use your browser's speech service, which may send audio to it to turn speech into text.
+      Smart replies send only the text of what the other person said (never audio) to our server and an AI service to suggest answers. TalkCard does not store it. Turn it off above if you prefer.</p>
+  </div>
+</div>
+
+<!-- ================= ADD PHRASE ================= -->
+<div id="addPhrase" class="modal hidden" role="dialog" aria-label="Add a phrase">
+  <div class="sheet">
+    <h2>Add a phrase</h2>
+    <label class="field">Phrase
+      <input id="newPhrase" type="text" placeholder="e.g. I need a receipt, please.">
+    </label>
+    <div class="row">
+      <button class="btn-dark" id="cancelPhrase">Cancel</button>
+      <button class="btn-light" id="savePhrase">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= HISTORY ================= -->
+<div id="history" class="modal hidden" role="dialog" aria-label="Conversation history">
+  <div class="sheet">
+    <h2>This conversation</h2>
+    <div id="historyList" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="row">
+      <button class="btn-dark" id="clearHistory">Clear</button>
+      <button class="btn-light" id="closeHistory">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ---------------- Helpers ---------------- */
+  const $ = (s) => document.querySelector(s);
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('talkcard:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('talkcard:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+  };
+  let toastTimer;
+  function toast(msg, ms = 3500) {
+    const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+  }
+  const show = (el) => el.classList.remove('hidden');
+  const hide = (el) => el.classList.add('hidden');
+
+  /* ---------------- Settings ---------------- */
+  const settings = Object.assign({ scale: 1, rate: 0.95, voice: '', lang: 'en-NG', hc: false, ai: true }, store.get('settings', {}));
+  const REPLIES_URL = window.TALKCARD_API || '/api/replies';
+  function applySettings() {
+    document.documentElement.style.setProperty('--scale', settings.scale);
+    document.documentElement.classList.toggle('hc', !!settings.hc);
+  }
+  applySettings();
+
+  /* ---------------- Phrases ---------------- */
+  const PHRASES = {
+    'General': ['I am deaf.', 'Please speak to my phone.', 'Please speak slowly.', 'Please repeat that.',
+                'Yes.', 'No.', 'Thank you.', 'Please wait a moment.'],
+    'Pharmacy': ['How much is this?', 'Do you have this drug?', 'How many times a day?', 'Before or after food?',
+                 'Is there a cheaper one?', 'Please write the dosage down.'],
+    'Transport': ['Where is this bus going?', 'How much to get there?', 'Please tell me when we reach my stop.',
+                  'I want to stop here.', 'Is this the right park?', 'Please give me my change.'],
+    'Bank': ['I want to deposit money.', 'I want to withdraw money.', 'Where do I queue?',
+             'My card is not working.', 'I want to open an account.', 'Please write it down for me.'],
+    'Police': ['I am deaf, I cannot hear you.', 'Here is my ID.', 'Please write it down.',
+               'Please speak to my phone.', 'I am going to school.', 'I need help.']
+  };
+  const MY = 'My phrases';
+  let custom = store.get('custom', []);
+  let currentCat = 'General';
+
+  function renderTabs() {
+    const tabs = $('#tabs'); tabs.innerHTML = '';
+    [...Object.keys(PHRASES), MY].forEach((cat) => {
+      const b = document.createElement('button');
+      b.className = 'tab' + (cat === currentCat ? ' active' : '');
+      b.textContent = cat; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', cat === currentCat);
+      b.onclick = () => { currentCat = cat; renderTabs(); renderPhrases(); };
+      tabs.appendChild(b);
+    });
+  }
+  function renderPhrases() {
+    const box = $('#phrases'); box.innerHTML = '';
+    const list = currentCat === MY ? custom : PHRASES[currentCat];
+    list.forEach((p, i) => {
+      const b = document.createElement('button');
+      b.className = 'phrase'; b.textContent = p;
+      b.onclick = () => say(p);
+      if (currentCat === MY) {
+        const x = document.createElement('span');
+        x.className = 'del'; x.textContent = '✕'; x.setAttribute('aria-label', 'Delete phrase');
+        x.onclick = (e) => { e.stopPropagation(); custom.splice(i, 1); store.set('custom', custom); renderPhrases(); };
+        b.appendChild(x);
+      }
+      box.appendChild(b);
+    });
+    if (currentCat === MY) {
+      if (!custom.length) {
+        const n = document.createElement('div'); n.className = 'empty-note';
+        n.textContent = 'Save phrases you use often. Tap + below, or type a message and tap ☆.';
+        box.appendChild(n);
+      }
+      const add = document.createElement('button');
+      add.className = 'phrase add'; add.textContent = '+ Add phrase';
+      add.onclick = openAddPhrase; box.appendChild(add);
+    }
+  }
+  function addCustom(text) {
+    text = text.trim(); if (!text) return;
+    if (!custom.includes(text)) { custom.push(text); store.set('custom', custom); }
+    toast('Saved to My phrases'); if (currentCat === MY) renderPhrases();
+  }
+  function openAddPhrase() { $('#newPhrase').value = ''; show($('#addPhrase')); setTimeout(() => $('#newPhrase').focus(), 50); }
+  $('#cancelPhrase').onclick = () => hide($('#addPhrase'));
+  $('#savePhrase').onclick = () => { addCustom($('#newPhrase').value); hide($('#addPhrase')); };
+
+  /* ---------------- Text to speech ---------------- */
+  const hasTTS = 'speechSynthesis' in window;
+  let voices = [];
+  function loadVoices() {
+    if (!hasTTS) return;
+    voices = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+    const sel = $('#setVoice'); const keep = settings.voice;
+    sel.innerHTML = '<option value="">Automatic</option>';
+    voices.forEach((v) => { const o = document.createElement('option'); o.value = v.name; o.textContent = `${v.name} (${v.lang})`; sel.appendChild(o); });
+    sel.value = keep;
+  }
+  if (hasTTS) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function pickVoice() {
+    if (settings.voice) { const v = voices.find((x) => x.name === settings.voice); if (v) return v; }
+    return voices.find((v) => /en[-_]NG/i.test(v.lang)) || voices.find((v) => /en[-_]GB/i.test(v.lang)) || voices[0] || null;
+  }
+  let speakSeq = 0;
+  function speak(text, onDone) {
+    if (!hasTTS) { onDone && onDone(); return; }
+    const myId = ++speakSeq;
+    speechSynthesis.cancel();
+    let done = false, started = false, startGuard, capGuard;
+    const finish = () => {
+      if (done || myId !== speakSeq) return; // a newer utterance took over
+      done = true; clearTimeout(startGuard); clearTimeout(capGuard); onDone && onDone();
+    };
+    startGuard = setTimeout(() => { if (!started) finish(); }, 3000);            // never started: don't hang
+    capGuard = setTimeout(finish, 8000 + (text.length * 120) / settings.rate);   // hard safety cap
+    setTimeout(() => { // small gap after cancel() so Chrome does not swallow the utterance
+      if (done || myId !== speakSeq) return;
+      const u = new SpeechSynthesisUtterance(text);
+      const v = pickVoice(); if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-NG'; }
+      u.rate = settings.rate;
+      u.onstart = () => { started = true; };
+      u.onend = finish; u.onerror = finish;
+      speechSynthesis.speak(u);
+    }, 120);
+  }
+
+  /* ---------------- Speech to text ---------------- */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) show($('#supportWarn'));
+
+  function makeRecognizer({ onInterim, onFinal, onError }) {
+    let rec = null; let wanted = false; let lastFinal = '', lastFinalAt = 0;
+    function spawn() {
+      const r = new SR(); rec = r;
+      r.lang = settings.lang; r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+      r.onresult = (e) => {
+        let interim = '', final = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const t = e.results[i][0].transcript;
+          if (e.results[i].isFinal) final += t; else interim += t;
+        }
+        if (final.trim()) { // Chrome on Android sometimes repeats a final result
+          const f = final.trim(), k = f.toLowerCase(), now = Date.now();
+          if (!(k === lastFinal && now - lastFinalAt < 2000)) { lastFinal = k; lastFinalAt = now; onFinal(f); }
+        }
+        if (interim.trim()) onInterim(interim.trim());
+      };
+      r.onerror = (e) => {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+          wanted = false; onError('Microphone is blocked. Allow microphone access for this page in your browser settings.');
+        } else if (e.error === 'network') {
+          wanted = false; onError('No internet connection. Live captions need data or Wi-Fi.');
+        } else if (e.error === 'audio-capture') {
+          wanted = false; onError('No microphone found on this device.');
+        } // 'no-speech' and 'aborted' are normal; onend restarts if still wanted
+      };
+      r.onend = () => { if (rec !== r) return; if (wanted) setTimeout(() => { if (wanted && rec === r) spawn(); }, 250); };
+      try { r.start(); } catch (err) { /* already started */ }
+    }
+    return {
+      start() { if (!SR) return false; if (wanted) return true; wanted = true; spawn(); return true; },
+      stop() { wanted = false; lastFinal = ''; if (rec) { try { rec.abort(); } catch (e) {} } rec = null; },
+      get active() { return wanted; }
+    };
+  }
+
+  /* ---------------- Talk mode ---------------- */
+  const log = [];
+  let talkListening = false;
+  const talkRec = makeRecognizer({
+    onInterim: (t) => { const c = $('#captionText'); c.textContent = t; c.className = 'caption-text interim'; },
+    onFinal: (t) => onThemSaid(t),
+    onError: (msg) => { toast(msg, 5000); stopTalkListening(); }
+  });
+
+  function addLog(who, text) { log.push({ who, text, time: new Date() }); }
+
+  function say(text) {
+    text = (text || '').trim(); if (!text) return;
+    const d = $('#themDisplay'); d.textContent = text; d.classList.add('speaking');
+    addLog('me', text);
+    const resume = talkListening;
+    if (resume) talkRec.stop(); // don't caption our own voice
+    $('#themListen').textContent = '🔊 Speaking…'; $('#themListen').classList.remove('on');
+    speak(text, () => {
+      d.classList.remove('speaking');
+      setTimeout(() => { // wait for the speaker tail to die so we don't caption our own voice
+        if (resume && talkListening) { talkRec.start(); }
+        updateListenUI();
+      }, 450);
+    });
+  }
+
+  function onThemSaid(text) {
+    const c = $('#captionText'); c.textContent = text; c.className = 'caption-text';
+    addLog('them', text);
+    const base = keywordReplies(text);
+    renderQuick(base.map((t) => ({ t, ai: false })));
+    const mySeq = ++aiSeq;
+    if (settings.ai && navigator.onLine) {
+      fetchAIReplies(text).then((ai) => {
+        if (!ai || mySeq !== aiSeq) return; // failed, or a newer sentence arrived
+        renderQuick([...ai.map((t) => ({ t, ai: true })), ...base.filter((x) => !ai.includes(x)).map((t) => ({ t, ai: false }))]);
+      });
+    }
+  }
+
+  // Fallback replies that work with no internet and no server.
+  function keywordReplies(text) {
+    const t = text.toLowerCase();
+    let replies = [];
+    if (/how much|price|naira|cost|pay/.test(t)) replies.push('Okay, I will pay.', 'That is too much.', 'Please give me a receipt.');
+    if (/where|which|direction/.test(t)) replies.push('Please point to it.', 'Please write the address down.');
+    if (/name/.test(t)) replies.push('Please write my name down.');
+    replies.push('Yes.', 'No.', 'Please repeat that.', 'Please speak slowly.', 'Please write it down.');
+    return [...new Set(replies)];
+  }
+
+  function renderQuick(items) {
+    const box = $('#quickReplies'); box.innerHTML = '';
+    items.forEach(({ t, ai }) => {
+      const b = document.createElement('button');
+      b.textContent = (ai ? '✨ ' : '') + t; if (ai) b.classList.add('ai');
+      b.onclick = () => say(t); box.appendChild(b);
+    });
+    box.scrollLeft = 0; show(box);
+  }
+
+  // Smart replies: asks the serverless function. Any failure returns null and the keyword replies stay.
+  let aiSeq = 0; const aiCache = new Map();
+  async function fetchAIReplies(text) {
+    const key = currentCat + '|' + text.toLowerCase();
+    if (aiCache.has(key)) return aiCache.get(key);
+    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 4500);
+    try {
+      const r = await fetch(REPLIES_URL, {
+        method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          heard: text,
+          context: (currentCat === MY || currentCat === 'General') ? '' : currentCat,
+          history: log.slice(-7, -1).map((m) => ({ who: m.who, text: m.text }))
+        })
+      });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const list = (Array.isArray(d.replies) ? d.replies : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 3);
+      if (!list.length) return null;
+      aiCache.set(key, list); return list;
+    } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+
+  function updateListenUI() {
+    const btn = $('#listenBtn'), tl = $('#themListen'), cb = $('#captionBox');
+    if (talkListening) {
+      btn.textContent = '■ Stop listening'; btn.classList.add('on'); cb.classList.add('listening');
+      tl.textContent = "🎤 I'm listening — please speak now"; tl.classList.add('on');
+    } else {
+      btn.textContent = '🎤 Listen'; btn.classList.remove('on'); cb.classList.remove('listening');
+      tl.textContent = 'Please read the message above'; tl.classList.remove('on');
+    }
+  }
+  function startTalkListening() {
+    if (!SR) { toast('Live captions need Chrome on Android (or a recent Safari).', 5000); return; }
+    if (!navigator.onLine) { toast('No internet connection. Live captions need data or Wi-Fi.', 5000); return; }
+    talkListening = true; talkRec.start(); updateListenUI();
+    const c = $('#captionText');
+    if (c.classList.contains('placeholder')) { c.textContent = 'Listening… ask them to speak.'; }
+  }
+  function stopTalkListening() { talkListening = false; talkRec.stop(); updateListenUI(); }
+  $('#listenBtn').onclick = () => (talkListening ? stopTalkListening() : startTalkListening());
+
+  $('#typeForm').onsubmit = (e) => { e.preventDefault(); const i = $('#typeInput'); say(i.value); i.value = ''; i.blur(); };
+  $('#saveTyped').onclick = () => { const i = $('#typeInput'); if (!i.value.trim()) { toast('Type something first, then tap ☆ to save it.'); return; } addCustom(i.value); };
+
+  function renderHistory() {
+    const box = $('#historyList'); box.innerHTML = '';
+    if (!log.length) { box.innerHTML = '<p class="note">Nothing yet. Your phrases and their replies will show here.</p>'; return; }
+    log.forEach((m) => {
+      const d = document.createElement('div'); d.className = 'history-item ' + m.who;
+      const s = document.createElement('small');
+      s.textContent = (m.who === 'me' ? 'You' : 'They') + ' · ' + m.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      d.appendChild(s); d.appendChild(document.createTextNode(m.text)); box.appendChild(d);
+    });
+  }
+  $('#openHistory').onclick = () => { renderHistory(); show($('#history')); };
+  $('#closeHistory').onclick = () => hide($('#history'));
+  $('#clearHistory').onclick = () => { log.length = 0; renderHistory(); };
+
+  /* ---------------- Wait mode: number matching ---------------- */
+  const UNITS = { zero: 0, oh: 0, o: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+  const TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const wordVal = (t) => (t in UNITS ? UNITS[t] : t in TEENS ? TEENS[t] : t in TENS ? TENS[t] : null);
+  const isNumTok = (t) => /^\d+$/.test(t) || wordVal(t) !== null || t === 'hundred';
+
+  // Turns "forty-five", "four five", "number 45", "one hundred and five" into numbers.
+  function extractNumbers(text) {
+    const tokens = text.toLowerCase()
+      .replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2')
+      .replace(/-/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+    const out = new Set(); let run = [];
+    const flush = () => {
+      if (!run.length) return;
+      const allSingle = run.every((t) => t in UNITS || /^\d$/.test(t));
+      if (allSingle && run.length > 1) { // "four five" -> 45
+        out.add(parseInt(run.map((t) => (t in UNITS ? UNITS[t] : t)).join(''), 10));
+      } else {
+        let cur = 0, has = false; const nums = [];
+        for (const t of run) {
+          if (t === 'and') continue;
+          if (/^\d+$/.test(t)) { if (has) nums.push(cur); cur = parseInt(t, 10); has = true; continue; }
+          if (t === 'hundred') { cur = (has ? cur : 1) * 100; has = true; continue; }
+          const v = wordVal(t);
+          if (!has) { cur = v; has = true; continue; }
+          const tensEnd = cur % 10 === 0 && cur % 100 >= 20;
+          if ((t in UNITS && tensEnd) || (cur >= 100 && cur % 100 === 0 && v < 100)) cur += v;
+          else { nums.push(cur); cur = v; }
+        }
+        if (has) nums.push(cur);
+        nums.forEach((n) => out.add(n));
+      }
+      run = [];
+    };
+    tokens.forEach((t, i) => {
+      if (isNumTok(t)) run.push(t);
+      else if (t === 'and' && run.includes('hundred') && isNumTok(tokens[i + 1] || '')) run.push(t);
+      else flush();
+    });
+    flush();
+    return [...out];
+  }
+  const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  /* ---------------- Wait mode ---------------- */
+  let waitActive = false, target = null, lastAlert = 0, vibTimer = null, wakeLock = null, audioCtx = null;
+  const waitRec = makeRecognizer({
+    onInterim: (t) => onHeard(t, false),
+    onFinal: (t) => onHeard(t, true),
+    onError: (msg) => { toast(msg, 5000); stopWait(); }
+  });
+
+  const LETTER_NAMES = { a: ['a', 'ay'], b: ['b', 'bee', 'be'], c: ['c', 'see', 'sea'], d: ['d', 'dee'], e: ['e'], f: ['f', 'ef'],
+    g: ['g', 'gee', 'jee'], h: ['h', 'aitch'], i: ['i', 'eye'], j: ['j', 'jay'], k: ['k', 'kay'], l: ['l', 'el'], m: ['m', 'em'],
+    n: ['n', 'en'], o: ['o', 'oh'], p: ['p', 'pee'], q: ['q', 'queue', 'cue'], r: ['r', 'are'], s: ['s', 'es'], t: ['t', 'tee', 'tea'],
+    u: ['u', 'you'], v: ['v', 'vee'], w: ['w'], x: ['x', 'ex'], y: ['y', 'why'], z: ['z', 'zed', 'zee'] };
+  function heardLetter(text, letter) {
+    const toks = normalize(text).replace(/([a-z])(\d)/g, '$1 $2').split(' ');
+    return (LETTER_NAMES[letter] || [letter]).some((n) => toks.includes(n));
+  }
+  function parseTarget(raw) {
+    raw = raw.trim(); if (!raw) return null;
+    const m = raw.match(/\d+/);
+    if (m) {
+      const letters = raw.replace(/[^a-z]/gi, ''); // "B45" -> letter b. "Ticket 45" -> no letter
+      return { type: 'num', num: parseInt(m[0], 10), letter: letters.length === 1 ? letters.toLowerCase() : '', label: raw.toUpperCase() };
+    }
+    return { type: 'name', name: normalize(raw), label: raw };
+  }
+  function initAudio() {
+    if (audioCtx) return;
+    try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); } catch (e) {}
+  }
+  function beep() { // loud beeps help hard-of-hearing users; deaf users rely on flash + vibration
+    if (!audioCtx) return;
+    try {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      [0, 0.35, 0.7].forEach((offset) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.25;
+        o.connect(g); g.connect(audioCtx.destination);
+        const t0 = audioCtx.currentTime + offset; o.start(t0); o.stop(t0 + 0.22);
+      });
+    } catch (e) {}
+  }
+  async function requestWake() { try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
+  function releaseWake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && waitActive) requestWake(); });
+
+  function startWait() {
+    target = parseTarget($('#waitTarget').value);
+    if (!target) { toast('Type your ticket number or name first.'); $('#waitTarget').focus(); return; }
+    if (!SR) { toast('Wait mode needs Chrome on Android (or a recent Safari).', 5000); return; }
+    if (!navigator.onLine) { toast('No internet connection. Wait mode needs data or Wi-Fi.', 5000); return; }
+    initAudio();
+    waitActive = true; lastAlert = 0; waitRec.start(); requestWake();
+    $('#waitTargetShow').textContent = target.label;
+    hide($('#waitSetup')); show($('#waitStatus')); show($('#waitStop')); hide($('#closeBanner'));
+    $('#heard').textContent = '—';
+    $('#waitTarget').blur();
+  }
+  function stopWait() {
+    waitActive = false; waitRec.stop(); releaseWake();
+    show($('#waitSetup')); hide($('#waitStatus')); hide($('#waitStop')); hide($('#closeBanner'));
+  }
+  function softNote(msg) {
+    const b = $('#closeBanner'); b.textContent = msg; show(b);
+    try { navigator.vibrate && navigator.vibrate(200); } catch (e) {}
+  }
+  function onHeard(text, isFinal) {
+    $('#heard').textContent = text;
+    if (!waitActive || !target) return;
+    if (target.type === 'name') {
+      if ((' ' + normalize(text) + ' ').includes(' ' + target.name + ' ')) trigger();
+      return;
+    }
+    const spoken = text.replace(/\b\d{1,2}:\d{2}\b/g, ' '); // a clock time like 4:45 is not ticket 45
+    const nums = extractNumbers(spoken);
+    if (nums.includes(target.num)) {
+      if (!target.letter || heardLetter(spoken, target.letter)) { trigger(); return; }
+      softNote(`Heard number ${target.num}, but not the letter. Your ticket is ${target.label}. Check the board.`);
+      return;
+    }
+    if (isFinal) {
+      const near = nums.filter((n) => n < target.num && n >= target.num - 3);
+      if (near.length) {
+        const n = Math.max(...near);
+        softNote(`Number ${n} was just called. Get ready, you're ${target.num - n} away.`);
+      }
+    }
+  }
+  function trigger() {
+    if (Date.now() - lastAlert < 10000) return;
+    lastAlert = Date.now();
+    if (target.type === 'num') showAlert(`Number ${target.label} was called`, 'YOUR NUMBER WAS CALLED');
+    else showAlert(`“${target.label}” was called`, 'YOUR NAME WAS CALLED');
+  }
+  function showAlert(text, big) {
+    $('#alertBig').textContent = big || 'YOUR NUMBER WAS CALLED';
+    $('#alertText').textContent = text; show($('#alert'));
+    const buzz = () => { try { navigator.vibrate && navigator.vibrate([700, 250, 700, 250, 700]); } catch (e) {} beep(); };
+    buzz(); clearInterval(vibTimer); vibTimer = setInterval(buzz, 3000);
+  }
+  function hideAlert() {
+    clearInterval(vibTimer); vibTimer = null;
+    try { navigator.vibrate && navigator.vibrate(0); } catch (e) {}
+    hide($('#alert'));
+  }
+  $('#waitStart').onclick = startWait;
+  $('#waitTarget').onkeydown = (e) => { if (e.key === 'Enter') startWait(); };
+  $('#waitStop').onclick = stopWait;
+  $('#testAlert').onclick = () => { initAudio(); showAlert('This is how TalkCard alerts you', 'TEST ALERT'); };
+  $('#alertOk').onclick = () => { const wasTest = !waitActive; hideAlert(); if (!wasTest) stopWait(); };
+  $('#alertTalk').onclick = () => { hideAlert(); go('talk'); };
+
+  /* ---------------- Settings UI ---------------- */
+  $('#openSettings').onclick = () => {
+    $('#setScale').value = settings.scale; $('#setRate').value = settings.rate;
+    $('#setVoice').value = settings.voice; $('#setLang').value = settings.lang;
+    $('#setHC').checked = !!settings.hc; $('#setAI').checked = !!settings.ai;
+    show($('#settings'));
+  };
+  $('#setScale').oninput = (e) => { settings.scale = parseFloat(e.target.value); applySettings(); };
+  $('#setRate').oninput = (e) => { settings.rate = parseFloat(e.target.value); };
+  $('#setVoice').onchange = (e) => { settings.voice = e.target.value; };
+  $('#setLang').onchange = (e) => { settings.lang = e.target.value; };
+  $('#setHC').onchange = (e) => { settings.hc = e.target.checked; applySettings(); };
+  $('#setAI').onchange = (e) => { settings.ai = e.target.checked; };
+  $('#testVoice').onclick = () => speak('Hello. I am deaf. Please speak to my phone.');
+  $('#closeSettings').onclick = () => { store.set('settings', settings); hide($('#settings')); };
+  document.querySelectorAll('.modal').forEach((m) => m.addEventListener('click', (e) => { if (e.target === m) { hide(m); store.set('settings', settings); } }));
+
+  /* ---------------- Navigation ---------------- */
+  function go(id) {
+    document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+    if (id !== 'talk' && talkListening) stopTalkListening();
+    if (id !== 'wait' && waitActive) stopWait();
+    if (id === 'home' && hasTTS) speechSynthesis.cancel();
+  }
+  document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+
+  /* ---------------- Start ---------------- */
+  renderTabs(); renderPhrases();
+  window.addEventListener('offline', () => { if (talkListening || waitActive) toast('Connection lost. Live captions need internet.', 5000); });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+  window.TalkCard = { extractNumbers, parseTarget, heardLetter }; // handy for testing in the console
+})();
+</script>
+</body>
+</html>
